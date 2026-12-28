@@ -485,7 +485,7 @@ lint or a hook.
   | `index.ts` — `getAuditHandler` | never executed |
   | `lib/manufact.ts` — `createAudit`, `fetchAudit` | never executed |
   | `startAuditHandler` success path, `manufactFetch` 2xx return | never executed |
-  | `humanError` — 429, 5xx, generic, non-API branches | never executed when measured; **now covered** by `tests/human-error.test.ts` |
+  | `humanError` — 429, 5xx, generic, non-API branches | never executed when measured; **now covered** by `tests/human-error.test.ts`, with the 401/403 branch and the generic/unauthorised distinction in `tests/human-error-unauthorised.test.ts` |
   | `views/audit-report/report.ts` | 100% lines, 100% funcs |
 
   The first four rows are reached by `tests/readiness-tool.test.ts` — under
@@ -507,11 +507,32 @@ lint or a hook.
 
   `humanError`'s 429, 5xx, generic-4xx and non-API branches were on this list
   and are not any more: `tests/human-error.test.ts` executes each of them with
-  no key and no network, asserting text that tells the three ManufactApiError
-  branches apart (including the 499/500 boundary) and that no path or status
-  code survives the rewrite. The `>= 500` mutation this entry used to cite as
+  no key and no network, asserting — of the 429, 5xx and generic
+  `ManufactApiError` texts only, not of the non-API branch, which returns its
+  message unchanged — that no path or status code survives the rewrite and that
+  those three texts differ from each other, including across the 499/500
+  boundary. The `>= 500` mutation this entry used to cite as
   uncaught, because no test executed that line — returning `` `Manufact's API failed (${error.status})` `` — now
   fails under `test:pure`. That is one branch set closed, not the list.
+
+  **`humanError` has more than three ManufactApiError branches, and that file
+  could not tell two of them apart.** The rewrite has five: 404, 401/403, 429,
+  `>= 500`, and the generic fallback. `human-error.test.ts` matches the generic
+  one with `/refused the request/`, which is a substring of the unauthorised
+  text ("Manufact refused the request as unauthorised") as well as of the
+  generic text ("Manufact refused the request. Check the ids you passed"), and
+  it executes neither 401 nor 403. An evaluator found this and a run confirmed
+  it: sending 400, 409 and 422 down the 401/403 branch leaves that file
+  entirely green. `tests/human-error-unauthorised.test.ts` closes it, keylessly
+  and with no mocks, by asserting on what actually separates the two — 400,
+  409, 422 and 499 must carry the ids remedy and neither the word
+  "unauthorised" nor `MANUFACT_API_KEY`; 401 and 403 must carry both of those
+  and not the ids remedy; and no path or status code survives either rewrite.
+  Verified by mutation in a copy outside the repo: routing 400/409/422 to the
+  unauthorised text fails four of its tests, and routing 403 to the generic
+  text fails two, while `human-error.test.ts` stays 10/10 green under both.
+  The fifth branch, 404, is executed by `self-audit-green.test.ts` T6, which is
+  a pure test over a constructed error.
 
   Tests that would catch the **table's** holes — the mapper regressions above,
   not the no-suite list, for which no test exists anywhere — need no key and no
