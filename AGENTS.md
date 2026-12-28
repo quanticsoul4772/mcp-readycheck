@@ -485,7 +485,7 @@ lint or a hook.
   | `index.ts` — `getAuditHandler` | never executed |
   | `lib/manufact.ts` — `createAudit`, `fetchAudit` | never executed |
   | `startAuditHandler` success path, `manufactFetch` 2xx return | never executed |
-  | `humanError` — 429, 5xx, generic, non-API branches | never executed |
+  | `humanError` — 429, 5xx, generic, non-API branches | never executed when measured; **now covered** by `tests/human-error.test.ts` |
   | `views/audit-report/report.ts` | 100% lines, 100% funcs |
 
   The first four rows are reached by `tests/readiness-tool.test.ts` — under
@@ -497,15 +497,21 @@ lint or a hook.
   on every refresh.
 
   **Some code is executed by no suite at all**, which is worse and easy to miss:
-  `humanError`'s 429, 5xx, generic-4xx and non-API branches (the `test:pure`
-  and `test:live` uncovered ranges intersect there), `manufactFetch`'s
-  non-JSON error-body `catch`, and `resolveActiveDeploymentId`'s
-  null-deployment throw. The live suite only ever produces a 404 and a
-  `MissingApiKeyError`. Concretely: change the `>= 500` branch to return
-  `` `Manufact's API failed (${error.status})` `` — reintroducing the
-  status-code leak T6 exists to prevent for 404 — and `test:pure` is 25/25,
-  `test:live` is 16/16, `fast-checks` is green, and no test anywhere executes
-  that line.
+  `manufactFetch`'s non-JSON error-body `catch`, and
+  `resolveActiveDeploymentId`'s null-deployment throw. The live suite only ever
+  produces a 404 and a `MissingApiKeyError`. Concretely: delete the `catch`
+  around the error-body `response.json()` in `manufactFetch`, so a non-JSON
+  error body raises a `SyntaxError` instead of the `ManufactApiError` the
+  handler maps — `test:pure`, `test:live` and `fast-checks` all stay green,
+  because no test anywhere executes that line.
+
+  `humanError`'s 429, 5xx, generic-4xx and non-API branches were on this list
+  and are not any more: `tests/human-error.test.ts` executes each of them with
+  no key and no network, asserting text that tells the three ManufactApiError
+  branches apart (including the 499/500 boundary) and that no path or status
+  code survives the rewrite. The `>= 500` mutation this entry used to cite as
+  uncaught, because no test executed that line — returning `` `Manufact's API failed (${error.status})` `` — now
+  fails under `test:pure`. That is one branch set closed, not the list.
 
   Tests that would catch the **table's** holes — the mapper regressions above,
   not the no-suite list, for which no test exists anywhere — need no key and no
